@@ -88,10 +88,11 @@ function OverviewTab({ goTab }: { goTab: (t: Tab) => void }) {
   const plusCount = circles.filter((c) => c.plus_active).length;
   const cap = Number(cfg.daily_cap_usd ?? 5);
   const max = Math.max(0.01, ...o.daily.map((d) => Number(d.usd)));
-  const credit = /credit balance is too low/i.test(o.last_ai_error ?? "");
+  // only when the credit error happened in the last 7 days (an old error stays as "last error" forever)
+  const credit = Number(o.ai_failed_7d) > 0 && /credit balance is too low/i.test(o.last_ai_error ?? "");
   return (
     <Body loading={loading} onRefresh={reload}>
-      {credit ? <Banner tone="owe" icon="card-outline" text="Anthropic credit has run out, so bill reading is failing. Add credit at console.anthropic.com → Billing." /> : null}
+      {credit ? <Banner tone="owe" icon="card-outline" text="Bill reading failed this week because Anthropic credit ran out. Add credit at console.anthropic.com → Billing; this goes away 7 days after the last failure." /> : null}
       {req.length ? (
         <Pressable onPress={() => goTab("plans")}>
           <Banner tone="primary" icon="sparkles-outline" text={`${req.length} circle${req.length > 1 ? "s" : ""} asked for Bengu Plus. Open Plans to grant or decline.`} />
