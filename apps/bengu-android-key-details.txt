@@ -1,0 +1,7 @@
+Bengu Android upload key — keep this file and bengu-upload.jks safe and private.
+Losing them means you cannot update the app on Google Play without contacting Google.
+
+Keystore file: bengu-upload.jks
+Keystore password: 7xlxD_u2WHNv5nojh9ONRHrC
+Key alias: bengu
+Key password: 7xlxD_u2WHNv5nojh9ONRHrC

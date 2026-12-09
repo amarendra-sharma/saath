@@ -1,0 +1,15 @@
+# Builds an Android test app (an .apk you can install on any Android phone)
+# every time a change is pushed to main. Watch it on expo.dev → saath → Workflows.
+name: Android test build
+
+on:
+  push:
+    branches: ['main']
+
+jobs:
+  build_android:
+    name: Build Android test app
+    type: build
+    params:
+      platform: android
+      profile: preview

@@ -68,7 +68,10 @@
       "supabaseKey": "sb_publishable_fiT8iohvTZFUZ7vTlYpOvQ_9NPLPcIa",
       "privacyUrl": "https://bengu.macronations.com/privacy.html",
       "guideUrl": "https://bengu.macronations.com/guide.html",
-      "aboutUrl": "https://bengu.macronations.com/about.html"
+      "aboutUrl": "https://bengu.macronations.com/about.html",
+      "eas": {
+        "projectId": "1bcc2d60-35d2-473e-bb35-11c44165780e"
+      }
     },
     "description": "Share costs fairly with family and friends — bills, receipts, percentage splits, reminders and care records, in seven languages."
   }
