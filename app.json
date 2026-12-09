@@ -29,6 +29,10 @@
       },
       "permissions": [
         "CAMERA"
+      ],
+      "blockedPermissions": [
+        "android.permission.RECORD_AUDIO",
+        "android.permission.SYSTEM_ALERT_WINDOW"
       ]
     },
     "web": {
@@ -43,7 +47,8 @@
         "expo-image-picker",
         {
           "photosPermission": "Bengu lets you attach bills and receipts from your photos.",
-          "cameraPermission": "Bengu uses the camera to photograph bills and receipts."
+          "cameraPermission": "Bengu uses the camera to photograph bills and receipts.",
+          "microphonePermission": false
         }
       ],
       [
@@ -65,6 +70,6 @@
       "guideUrl": "https://bengu.macronations.com/guide.html",
       "aboutUrl": "https://bengu.macronations.com/about.html"
     },
-    "description": "Share the cost of caring for someone \u2014 bills, receipts, percentage splits and reminders for families."
+    "description": "Share costs fairly with family and friends — bills, receipts, percentage splits, reminders and care records, in seven languages."
   }
 }
