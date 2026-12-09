@@ -9,6 +9,7 @@ import { PayMethod, Summary, loadSummary, useLoad } from "../../../lib/data";
 import { CURRENCIES, money, parseAmount, todayISO } from "../../../lib/format";
 import { ABROAD, methodDef, methodLabel, methodText } from "../../../lib/payments";
 import { payCountry } from "../../../lib/plus";
+import { Partner, openPartner, partnersFor } from "../../../lib/revenue";
 import { copy, openUrl } from "../../../lib/share";
 import { errText, supabase } from "../../../lib/supabase";
 import { C, R, S, T } from "../../../lib/theme";
@@ -20,6 +21,9 @@ export default function Pay() {
   const { t, lang } = useApp();
   const sum = useLoad<Summary>(() => loadSummary(id), [id]);
   const s = sum.data;
+  const here = payCountry(null);
+  // money-transfer partners for where this person pays from (referral links are set in the admin console)
+  const partners = useLoad<Partner[]>(() => partnersFor("transfer", id, here), [id]);
   const [memberId, setMemberId] = useState<string | null>(null);
   const [amount, setAmount] = useState("");
   const [method, setMethod] = useState<string>("upi");
@@ -69,7 +73,6 @@ export default function Pay() {
   const note = `${s.circle.name} · Bengu`;
   const goPayees = () => router.push({ pathname: "/circle/[id]/payees", params: { id } });
   const country = (s.circle.country || "").toUpperCase();
-  const here = payCountry(null);
   const abroad = !!country && here !== "*" && here !== country;
   const firstQr = (payee?.methods ?? []).find((m) => methodDef(m.method).qr?.({ handle: m.handle ?? "", amount: 1, currency: cur, name: payee?.name ?? "", note, details: m.details ?? {}, city: s.circle.city ?? "" }));
 
@@ -177,9 +180,15 @@ export default function Pay() {
                   </View>
                   <Text style={[T.small, { color: C.ink2 }]}>{t("abroad_text", { cur })}</Text>
                   <View style={{ flexDirection: "row", gap: S.sm, flexWrap: "wrap" }}>
-                    {ABROAD.map((a) => <Button key={a.name} small kind="secondary" icon="open-outline" label={a.name} style={{ flexGrow: 1 }}
+                    {partners.data?.length ? partners.data.map((a) => <Button key={a.id} small kind="secondary" icon="open-outline" label={a.name} style={{ flexGrow: 1 }}
+                      onPress={async () => {
+                        try { if (!(await openPartner(a.id, id, here))) notify(t("couldnt_open", { name: a.name })); }
+                        catch (e) { notify(t("couldnt_open", { name: a.name }), errText(e)); }
+                      }} />)
+                    : ABROAD.map((a) => <Button key={a.name} small kind="secondary" icon="open-outline" label={a.name} style={{ flexGrow: 1 }}
                       onPress={async () => { if (!(await openUrl(a.url))) notify(t("couldnt_open", { name: a.name })); }} />)}
                   </View>
+                  <Text style={[T.tiny, { color: C.ink3 }]}>{t("partner_disclosure")}</Text>
                 </Card>
               ) : null}
               <Banner tone="primary" icon="bulb-outline" text={t("cheapest_tip")} />

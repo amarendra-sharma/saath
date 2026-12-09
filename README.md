@@ -81,6 +81,15 @@ Bengu calls Anthropic's Claude in two places: **reading a bill** (scan, to pre-f
 - **Payments are not connected yet.** "Request Plus" in a circle sends a request to the admin console (Plans tab). Collect payment yourself, then press Grant. When a payment provider is added, it only needs to call the same grant function.
 - Before switching charging on: give your own circles Plus, or set their AI to "Always on" (Circles tab).
 
+## Revenue features (migration 018)
+
+- **Referral partners** (`saath_partners`, admin console → Links). Money-transfer services show on the Pay screen for people paying from another country; labs and pharmacies show in Care. The app gets the link from `saath_partner_open`, which counts the tap (circle and country only, no person) in `saath_partner_clicks`. Replace each URL with your referral/affiliate link after joining the partner's programme. Every partner button carries a "Bengu may earn a referral fee" line.
+- **Care** (`circle/[id]/care`): medicines with times and refill dates, a dose tick list for today, doctor visits, tests, hospital stays and caregiver attendance (`saath_care_meds`, `saath_care_doses`, `saath_care_events`). Shown on medical, elder-care and pet circles.
+- **Year report** (`circle/[id]/report`): calendar or April–March year, spending by kind, what each person put in, a personal contribution summary and a claim pack PDF with receipt photos.
+- **Organisations**: "Add many people" (paste a list; new people start at 0% so no bill is re-split), a PDF receipt for every confirmed payment, and a per-member monthly price for community circles (`saath_pricing.org_per_member`).
+- **Event pass**: trip, event, memorial and fundraiser circles see the 90-day pass first.
+- **Switches** (admin console → Setup): `care_paid_enabled` and `report_paid_enabled`, both off by default, so Care and the year report are free until you turn them on. Reading saved Care data always stays available.
+
 ## Public pages and the user guide
 
 These are plain HTML files in `public/`, published with the web app at bengu.macronations.com:

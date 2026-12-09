@@ -11,6 +11,7 @@ import { Activity, Contribution, Expense, Summary, loadSummary, memberName, useL
 import { dateLabel, money, monthLabel } from "../../../lib/format";
 import { copy, openWhatsApp, shareText } from "../../../lib/share";
 import { methodLabel } from "../../../lib/payments";
+import { esc, exportPdf } from "../../../lib/exporter";
 import { callFn, errText, supabase } from "../../../lib/supabase";
 import { C, R, S, T } from "../../../lib/theme";
 import { AiAccess, aiStatus } from "../../../lib/plus";
@@ -168,6 +169,15 @@ function Overview({ x, s, access, trail, acts, myBal, showWelcome, closeWelcome,
         <Tool icon="sparkles-outline" gold label={access?.plus ? "Plus" : t("plus_title")}
           sub={!access ? "" : access.plus ? t("tool_plus_on") : access.reason === "trial" ? t("scan_trial_left", { n: access.trial_left }) : access.reason === "admin_off" ? t("tool_ai_off") : access.enabled ? t("tool_ai_free") : t("tool_plus_get")}
           onPress={() => router.push({ pathname: "/circle/[id]/plus", params: { id } })} />
+      </View>
+      <View style={{ flexDirection: "row", gap: S.sm }}>
+        {["medical", "elder_care", "pets"].includes(c.purpose) ? (
+          <Tool icon="heart-outline" label={t("care_title")} sub={t("tool_care_sub")} onPress={() => router.push({ pathname: "/circle/[id]/care", params: { id } })} />
+        ) : null}
+        <Tool icon="calendar-number-outline" label={t("rep_title")} sub={t("tool_report_sub")} onPress={() => router.push({ pathname: "/circle/[id]/report", params: { id } })} />
+        {admin && ["community", "other", "household"].includes(c.purpose) ? (
+          <Tool icon="people-outline" label={t("bulk_title")} sub={t("tool_bulk_sub")} onPress={() => router.push({ pathname: "/circle/[id]/bulk", params: { id } })} />
+        ) : null}
       </View>
 
       {admin && sharesOff ? (
@@ -330,12 +340,39 @@ function Payments({ x, s, items, onChanged }: { x: Ctx; s: Summary; items: Contr
     const { error } = await supabase.from("saath_contributions").delete().eq("id", p.id);
     if (error) notify(t("something_wrong"), errText(error)); else onChanged();
   };
+  // a receipt the payer can keep (dues for a society or club, a family member's own records)
+  const receipt = async (p: Contribution) => {
+    const who = memberName(s, p.member_id);
+    const to = s.payees.find((x) => x.id === p.payee_id)?.name ?? c.name;
+    const no = p.id.slice(0, 8).toUpperCase();
+    const html = `<!doctype html><html><head><meta charset="utf-8"><style>
+      body{font-family:-apple-system,"Noto Sans","Noto Sans Devanagari","Noto Sans Bengali",Arial,sans-serif;color:#0E1A2B;padding:36px;font-size:14px}
+      .box{border:2px solid #1A3A6E;border-radius:14px;padding:28px;max-width:560px} h1{color:#1A3A6E;margin:0 0 2px;font-size:24px}
+      .muted{color:#63708A} .amt{font-size:34px;font-weight:800;margin:18px 0} td{padding:6px 0;vertical-align:top} td.k{color:#63708A;width:42%}
+    </style></head><body><div class="box">
+      <h1>${esc(t("pay_receipt"))}</h1><div class="muted">${esc(c.name)} · ${esc(t("pay_receipt_no", { no }))}</div>
+      <div class="amt">${esc(money(p.amount, cur, lang))}</div>
+      <table>
+        <tr><td class="k">${esc(t("pay_receipt_from"))}</td><td><b>${esc(who)}</b></td></tr>
+        <tr><td class="k">${esc(t("pay_receipt_to"))}</td><td>${esc(to)}</td></tr>
+        <tr><td class="k">${esc(t("date"))}</td><td>${esc(dateLabel(p.paid_on, lang, true))}</td></tr>
+        ${p.method ? `<tr><td class="k">${esc(t("how_sent"))}</td><td>${esc(methodLabel(p.method, t))}</td></tr>` : ""}
+        ${p.reference ? `<tr><td class="k">${esc(t("pay_receipt_ref"))}</td><td>${esc(p.reference)}</td></tr>` : ""}
+        ${p.orig_amount && p.orig_currency ? `<tr><td class="k">${esc(t("pay_receipt_sent_as"))}</td><td>${esc(money(p.orig_amount, p.orig_currency, lang))}</td></tr>` : ""}
+        <tr><td class="k">${esc(t("status"))}</td><td>${esc(t("st_confirmed"))}</td></tr>
+      </table>
+      <p class="muted" style="margin-top:22px">${esc(t("generated_by", { date: dateLabel(new Date(), lang, true) }))}</p>
+    </div></body></html>`;
+    try { await exportPdf(html, `${c.name}-${t("pay_receipt")}-${no}.pdf`); } catch (e) { notify(t("something_wrong"), errText(e)); }
+  };
   if (!list.length) return <Empty icon="cash-outline" title={t("no_payments_title")} text={t("no_payments_text")} />;
   const pending = list.filter((p) => p.status === "pending");
   const rest = list.filter((p) => p.status !== "pending");
   const rowFor = (p: Contribution, i: number, arr: Contribution[]) => {
     const who = memberName(s, p.member_id);
     const isMine = p.member_id === s.me;
+    const canDelete = p.kind !== "expense_paid" && ((p.status === "pending" && p.created_by === sessionUid()) || admin);
+    const canReceipt = p.kind === "payment" && p.status === "confirmed" && (admin || isMine);
     const kindLabel = p.kind === "expense_paid" ? t("kind_expense_paid") : p.kind === "reimbursement" ? t("kind_reimbursement") : (p.method ? methodLabel(p.method, t) : t("kind_payment"));
     return (
       <View key={p.id} style={[{ paddingVertical: S.md, gap: S.sm }, i < arr.length - 1 && { borderBottomWidth: 1, borderBottomColor: C.line }]}>
@@ -357,9 +394,10 @@ function Payments({ x, s, items, onChanged }: { x: Ctx; s: Summary; items: Contr
             <Button small kind="danger" label={t("not_received")} onPress={() => decide(p, false)} />
           </View>
         ) : null}
-        {p.kind !== "expense_paid" && ((p.status === "pending" && p.created_by === sessionUid()) || admin) ? (
-          <View style={{ marginLeft: 50, alignItems: "flex-start" }}>
-            <Button small kind="ghost" icon="trash-outline" label={t("delete")} onPress={() => remove(p)} />
+        {canReceipt || canDelete ? (
+          <View style={{ marginLeft: 50, flexDirection: "row", gap: S.sm, flexWrap: "wrap" }}>
+            {canReceipt ? <Button small kind="ghost" icon="receipt-outline" label={t("pay_receipt")} onPress={() => receipt(p)} /> : null}
+            {canDelete ? <Button small kind="ghost" icon="trash-outline" label={t("delete")} onPress={() => remove(p)} /> : null}
           </View>
         ) : null}
       </View>
@@ -436,6 +474,8 @@ function People({ x, s, onChanged }: { x: Ctx; s: Summary; onChanged: () => void
           })}
         </Card>
       </Section>
+
+      {admin ? <Button kind="secondary" icon="people-outline" label={t("bulk_title")} onPress={() => router.push({ pathname: "/circle/[id]/bulk", params: { id } })} /> : null}
 
       {admin ? (
         <Card>

@@ -6,33 +6,49 @@ import { notify, useApp } from "../../../lib/app";
 import { Summary, loadSummary, useLoad } from "../../../lib/data";
 import { dateLabel } from "../../../lib/format";
 import { AiAccess, Price, UpgradeRequest, aiStatus, myUpgradeRequest, payCountry, priceFor, priceText, requestUpgrade, yearlySaving } from "../../../lib/plus";
+import { Features, loadFeatures } from "../../../lib/revenue";
 import { errText } from "../../../lib/supabase";
 import { C, R, S, T } from "../../../lib/theme";
 
 type Period = UpgradeRequest["period"];
 const FREE = ["plus_f_unlimited", "plus_f_split", "plus_f_receipts", "plus_f_reminders", "plus_f_rules", "plus_f_insights", "plus_f_agreement", "plus_f_export"];
 const PLUS = ["plus_p_scan", "plus_p_multi", "plus_p_forensic", "plus_p_price", "plus_p_lang", "plus_p_priority"];
+const EVENT_PURPOSES = ["trip", "event", "memorial", "fundraiser"];
 
 export default function PlusScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { t, lang, isAdmin } = useApp();
-  const [period, setPeriod] = useState<Period>("year");
+  const [period, setPeriod] = useState<Period | null>(null);
   const [busy, setBusy] = useState(false);
-  const d = useLoad<{ s: Summary; a: AiAccess | null; p: Price | null; r: UpgradeRequest | null }>(async () => {
+  const d = useLoad<{ s: Summary; a: AiAccess | null; p: Price | null; r: UpgradeRequest | null; f: Features }>(async () => {
     const s = await loadSummary(id);
-    const [a, p, r] = await Promise.all([aiStatus(id), priceFor(payCountry(s.circle.country)).catch(() => null), myUpgradeRequest(id)]);
-    return { s, a, p, r };
+    const [a, p, r, f] = await Promise.all([aiStatus(id), priceFor(payCountry(s.circle.country)).catch(() => null), myUpgradeRequest(id), loadFeatures(id)]);
+    return { s, a, p, r, f };
   }, [id]);
   if (!d.data) return <Loading />;
-  const { s, a, p, r } = d.data;
+  const { s, a, p, r, f } = d.data;
+  const purpose = s.circle.purpose;
+  const isEvent = EVENT_PURPOSES.includes(purpose);
+  const people = s.members.filter((m) => m.status === "active").length;
+  // organisations (housing societies, temples, clubs) pay per member; never less than the family price
+  const orgMonth = purpose === "community" && p?.org_per_member ? Math.max(Number(p.monthly), Math.round(Number(p.org_per_member) * people * 100) / 100) : 0;
   const pending = r?.status === "open";
   const fmt = (n: number) => (p ? priceText(Number(n), p.currency, lang) : "");
-  const opts: { v: Period; label: string; price: string; sub: string; badge?: string }[] = p ? [
+  type Opt = { v: Period; label: string; price: string; sub: string; badge?: string };
+  const pass: Opt | null = p ? { v: "pass90", label: isEvent ? t("plus_event_pass") : t("plus_pass"), price: fmt(p.pass90), sub: isEvent ? t("plus_event_pass_sub") : t("plus_pass_sub"), badge: isEvent ? t("plus_best_fit") : undefined } : null;
+  const opts: Opt[] = !p ? [] : orgMonth ? [
+    { v: "month", label: t("plus_org_monthly"), price: fmt(orgMonth), sub: t("plus_org_sub", { n: people, each: fmt(Number(p.org_per_member)) }) },
+    { v: "year", label: t("plus_org_yearly"), price: fmt(orgMonth * 10), sub: t("plus_org_year_sub"), badge: t("plus_save", { pct: 17 }) },
+  ] : [
+    ...(isEvent && pass ? [pass] : []),
     { v: "month", label: t("plus_monthly"), price: fmt(p.monthly), sub: t("plus_per_month") },
     { v: "year", label: t("plus_yearly"), price: fmt(p.yearly), sub: t("plus_per_year_eq", { m: fmt(Math.round((Number(p.yearly) / 12) * 100) / 100) }), badge: yearlySaving(p) ? t("plus_save", { pct: yearlySaving(p) }) : undefined },
-    { v: "pass90", label: t("plus_pass"), price: fmt(p.pass90), sub: t("plus_pass_sub") },
-  ] : [];
-  const chosen = opts.find((o) => o.v === period);
+    ...(!isEvent && pass ? [pass] : []),
+  ];
+  const chosen = opts.find((o) => o.v === period) ?? opts.find((o) => o.v === (isEvent && !orgMonth ? "pass90" : "year"));
+  const sel = chosen?.v;
+  const free = [...FREE, ...(f.care_paid ? [] : ["plus_f_care"]), ...(f.report_paid ? [] : ["plus_f_report"]), "plus_f_trail"];
+  const plusList = [...(f.care_paid ? ["plus_p_care"] : []), ...(f.report_paid ? ["plus_p_report"] : []), ...PLUS];
 
   const status = (() => {
     if (!a) return null;
@@ -48,7 +64,7 @@ export default function PlusScreen() {
     if (!chosen) return;
     setBusy(true);
     try {
-      await requestUpgrade(id, period, `${chosen.label} · ${chosen.price}`);
+      await requestUpgrade(id, chosen.v, `${chosen.label} · ${chosen.price}${orgMonth ? ` · ${people}` : ""}`);
       notify(t("plus_requested_t"), t("plus_requested"));
       d.reload();
     } catch (e) { notify(t("something_wrong"), errText(e)); }
@@ -63,9 +79,9 @@ export default function PlusScreen() {
       <Card tone="primary">
         <View style={{ flexDirection: "row", alignItems: "center", gap: S.sm }}>
           <Icon name="sparkles" size={22} color={C.gold} />
-          <Text style={[T.h2, { color: C.white }]}>{t("plus_hero_t")}</Text>
+          <Text style={[T.h2, { color: C.white }]}>{orgMonth ? t("plus_org_hero_t") : isEvent ? t("plus_event_hero_t") : t("plus_hero_t")}</Text>
         </View>
-        <Text style={[T.small, { color: "rgba(255,255,255,0.88)" }]}>{t("plus_hero")}</Text>
+        <Text style={[T.small, { color: "rgba(255,255,255,0.88)" }]}>{orgMonth ? t("plus_org_hero") : isEvent ? t("plus_event_hero") : t("plus_hero")}</Text>
       </Card>
 
       {status ? <Banner tone={status.tone} icon={status.icon} text={status.text} /> : null}
@@ -75,7 +91,7 @@ export default function PlusScreen() {
         <Section title={t("plus_choose")}>
           <View style={{ gap: S.sm }}>
             {opts.map((o) => {
-              const on = o.v === period;
+              const on = o.v === sel;
               return (
                 <Pressable key={o.v} onPress={() => setPeriod(o.v)} accessibilityRole="radio" accessibilityState={{ selected: on }}
                   style={{ flexDirection: "row", alignItems: "center", gap: S.md, padding: S.md, borderRadius: R.md, backgroundColor: on ? C.primarySoft : C.card, borderWidth: on ? 2 : 1, borderColor: on ? C.primary : C.line }}>
@@ -101,13 +117,13 @@ export default function PlusScreen() {
       <Section title={t("plus_compare")}>
         <Card>
           <Text style={[T.h3, { color: C.ink }]}>{t("plus_free_t")}</Text>
-          {FREE.map((k) => <Feature key={k} icon="checkmark-circle" color={C.ok} text={t(k)} />)}
+          {free.map((k) => <Feature key={k} icon="checkmark-circle" color={C.ok} text={t(k)} />)}
           <View style={{ height: 1, backgroundColor: C.line, marginVertical: S.sm }} />
           <View style={{ flexDirection: "row", alignItems: "center", gap: S.sm }}>
             <Icon name="sparkles" size={18} color={C.accent} />
             <Text style={[T.h3, { color: C.ink }]}>{t("plus_plus_t")}</Text>
           </View>
-          {PLUS.map((k) => <Feature key={k} icon="sparkles-outline" color={C.accent} text={t(k)} />)}
+          {plusList.map((k) => <Feature key={k} icon="sparkles-outline" color={C.accent} text={t(k)} />)}
         </Card>
       </Section>
 

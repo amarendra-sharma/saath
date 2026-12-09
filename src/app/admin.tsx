@@ -5,14 +5,14 @@ import { Avatar, Banner, Button, Card, Chips, Empty, Field, Icon, Loading, Pill,
 import {
   AdminCircle, AdminOverview, AdminRequest, AdminUser, ConfigRow, PERIOD_MONTHS, PriceRow, adminCircles, adminConfig, adminDeclineRequest,
   adminGrantPlus, adminOverview, adminTraffic, Traffic, adminPricing, adminRequests, adminSetAdmin, adminSetAi, adminSetConfig, adminSetPrice,
-  adminUpdateCircle, adminUsers, usd,
+  adminUpdateCircle, adminUsers, usd, AdminPartner, adminPartners, adminSavePartner, adminSetOrgPrice,
 } from "../lib/admin";
 import { confirm, notify, useApp } from "../lib/app";
 import { dateLabel, money } from "../lib/format";
 import { errText } from "../lib/supabase";
 import { C, R, S, T } from "../lib/theme";
 
-type Tab = "overview" | "circles" | "plans" | "people" | "settings";
+type Tab = "overview" | "circles" | "plans" | "partners" | "people" | "settings";
 
 export default function Admin() {
   const { isAdmin, session } = useApp();
@@ -30,11 +30,11 @@ export default function Admin() {
       <View style={{ paddingHorizontal: S.lg, paddingBottom: S.sm }}>
         <Segmented value={tab} onChange={setTab} options={[
           { value: "overview", label: "Home" }, { value: "circles", label: "Circles" }, { value: "plans", label: "Plans" },
-          { value: "people", label: "People" }, { value: "settings", label: "Settings" },
+          { value: "partners", label: "Links" }, { value: "people", label: "People" }, { value: "settings", label: "Setup" },
         ]} />
       </View>
       {tab === "overview" ? <OverviewTab goTab={setTab} /> : tab === "circles" ? <CirclesTab /> : tab === "plans" ? <PlansTab goTab={setTab} />
-        : tab === "people" ? <PeopleTab /> : <SettingsTab />}
+        : tab === "partners" ? <PartnersTab /> : tab === "people" ? <PeopleTab /> : <SettingsTab />}
     </Screen>
   );
 }
@@ -336,13 +336,13 @@ function PlansTab({ goTab }: { goTab: (t: Tab) => void }) {
               {rows.map((p, i) => (
                 <Row key={p.country} last={i === rows.length - 1} onPress={() => setEdit({ ...p })}
                   title={`${p.country === "*" ? "* everywhere else" : p.country} · ${p.currency}`}
-                  subtitle={`${p.monthly} / month · ${p.yearly} / year · ${p.pass90} / 90 days`}
+                  subtitle={`${p.monthly} / month · ${p.yearly} / year · ${p.pass90} / 90 days${p.org_per_member ? ` · ${p.org_per_member} / org member` : ""}`}
                   right={<Text style={[T.tiny, { color: C.ink3 }]}>{usd(p.ai_allowance_usd)} AI</Text>} />
               ))}
             </Card>
           );
         })}
-        <Button kind="secondary" icon="add" label="Add a country" onPress={() => setEdit({ country: "", tier: "B", currency: "USD", monthly: 2.49, yearly: 17.99, pass90: 5.99, ai_allowance_usd: 3 })} />
+        <Button kind="secondary" icon="add" label="Add a country" onPress={() => setEdit({ country: "", tier: "B", currency: "USD", monthly: 2.49, yearly: 17.99, pass90: 5.99, ai_allowance_usd: 3, org_per_member: 0.15 })} />
       </Section>
       <PriceSheet row={edit} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); reload(); }} />
     </Body>
@@ -356,11 +356,11 @@ function PriceSheet({ row, onClose, onSaved }: { row: PriceRow | null; onClose: 
   const set = (k: string, v: string) => setF({ ...f, [k]: v });
   const save = async () => {
     const r: PriceRow = { country: (f.country || "").trim().toUpperCase(), tier: (f.tier || "B").toUpperCase(), currency: (f.currency || "").trim().toUpperCase(),
-      monthly: Number(f.monthly), yearly: Number(f.yearly), pass90: Number(f.pass90), ai_allowance_usd: Number(f.ai_allowance_usd) };
+      monthly: Number(f.monthly), yearly: Number(f.yearly), pass90: Number(f.pass90), ai_allowance_usd: Number(f.ai_allowance_usd), org_per_member: Number(f.org_per_member || 0) };
     if (!/^([A-Z]{2}|\*)$/.test(r.country) || !/^[A-Z]{3}$/.test(r.currency)) { notify("Use a 2-letter country code (or *) and a 3-letter currency code."); return; }
-    if ([r.monthly, r.yearly, r.pass90, r.ai_allowance_usd].some((n) => !isFinite(n) || n < 0)) { notify("Prices must be numbers of 0 or more."); return; }
+    if ([r.monthly, r.yearly, r.pass90, r.ai_allowance_usd, r.org_per_member ?? 0].some((n) => !isFinite(n) || n < 0)) { notify("Prices must be numbers of 0 or more."); return; }
     setBusy(true);
-    try { await adminSetPrice(r); onSaved(); } catch (e) { notify("Couldn't save", errText(e)); } finally { setBusy(false); }
+    try { await adminSetPrice(r); await adminSetOrgPrice(r.country, r.org_per_member ?? 0); onSaved(); } catch (e) { notify("Couldn't save", errText(e)); } finally { setBusy(false); }
   };
   return (
     <Sheet visible={!!row} onClose={onClose} title={row?.country ? `Price · ${row.country}` : "New country price"}>
@@ -379,8 +379,74 @@ function PriceSheet({ row, onClose, onSaved }: { row: PriceRow | null; onClose: 
         <View style={{ flex: 1 }}><Field label="90-day pass" value={f.pass90 ?? ""} onChangeText={(v) => set("pass90", v)} keyboardType="decimal-pad" /></View>
         <View style={{ flex: 1 }}><Field label="AI allowance (USD/mo)" value={f.ai_allowance_usd ?? ""} onChangeText={(v) => set("ai_allowance_usd", v)} keyboardType="decimal-pad" /></View>
       </View>
+      <Field label="Organisation price per member / month" value={f.org_per_member ?? ""} onChangeText={(v) => set("org_per_member", v)} keyboardType="decimal-pad"
+        hint="For 'community' circles (housing societies, temples, clubs). Members × this, never less than the monthly price." />
       <Text style={[T.tiny, { color: C.ink3 }]}>New prices show to people right away. Circles already on Plus keep what they have.</Text>
       <Button label="Save price" icon="checkmark" loading={busy} onPress={save} />
+    </Sheet>
+  );
+}
+
+// ───────────────────────── Partners (referral links: money transfer, labs, pharmacies)
+const PARTNER_KINDS = ["transfer", "lab", "pharmacy", "insurance", "other"] as const;
+function PartnersTab() {
+  const { data, err, loading, reload } = useAdmin(adminPartners);
+  const [edit, setEdit] = useState<Partial<AdminPartner> | null>(null);
+  if (!data) return err ? <View style={{ padding: S.lg }}><Banner tone="owe" text={err} /></View> : <Loading />;
+  return (
+    <Body loading={loading} onRefresh={reload}>
+      <Banner tone="primary" icon="information-circle-outline" text={"Partners show in circles: money-transfer services on the Pay screen for people paying from abroad, labs and pharmacies in Bengu Care. Sign up to each partner's referral or affiliate programme, then paste your referral link here. Bengu counts taps (circle and country only, never the person); the partner pays you through its own programme."} />
+      {PARTNER_KINDS.map((k) => {
+        const rows = data.filter((p) => p.kind === k);
+        if (!rows.length) return null;
+        return (
+          <Section key={k} title={k === "transfer" ? "Money transfer" : k[0].toUpperCase() + k.slice(1)}>
+            <Card style={{ gap: 0, paddingVertical: S.sm }}>
+              {rows.map((p, i) => (
+                <Row key={p.id} last={i === rows.length - 1} onPress={() => setEdit({ ...p })}
+                  title={`${p.name}${p.active ? "" : " (hidden)"}`}
+                  subtitle={[p.url.replace(/^https:\/\//, "").slice(0, 48), p.countries.length ? `from ${p.countries.join(", ")}` : "all countries", p.purposes.length ? p.purposes.join(", ") : null].filter(Boolean).join(" · ")}
+                  right={<View style={{ alignItems: "flex-end" }}><Text style={[T.small, { color: C.ink, fontWeight: "700" }]}>{p.clicks_30d}</Text><Text style={[T.tiny, { color: C.ink3 }]}>taps 30d · {p.clicks_all} all</Text></View>} />
+              ))}
+            </Card>
+          </Section>
+        );
+      })}
+      <Button kind="secondary" icon="add" label="Add a partner" onPress={() => setEdit({ kind: "lab", active: true, countries: [], purposes: [], sort: 10 })} />
+      <PartnerSheet p={edit} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); reload(); }} />
+    </Body>
+  );
+}
+
+function PartnerSheet({ p, onClose, onSaved }: { p: Partial<AdminPartner> | null; onClose: () => void; onSaved: () => void }) {
+  const [f, setF] = useState<Record<string, any>>({});
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { if (p) setF({ ...p, countries: (p.countries ?? []).join(", "), purposes: (p.purposes ?? []).join(", "), sort: String(p.sort ?? 0) }); }, [p]);
+  const set = (k: string, v: any) => setF({ ...f, [k]: v });
+  const save = async () => {
+    const url = String(f.url ?? "").trim();
+    if (!String(f.name ?? "").trim() || !/^https:\/\/[^\s]+\.[^\s]+/.test(url)) { notify("Give a name and a link that starts with https://"); return; }
+    const list = (s: string) => String(s ?? "").split(/[,\s]+/).map((x) => x.trim()).filter(Boolean);
+    setBusy(true);
+    try {
+      await adminSavePartner({ id: f.id, kind: f.kind, name: String(f.name).trim(), url, blurb: f.blurb || null,
+        countries: list(f.countries).map((x) => x.toUpperCase()), purposes: list(f.purposes), active: !!f.active, sort: Number(f.sort) || 0 });
+      onSaved();
+    } catch (e) { notify("Couldn't save", errText(e)); } finally { setBusy(false); }
+  };
+  return (
+    <Sheet visible={!!p} onClose={onClose} title={p?.id ? `Partner · ${p.name}` : "New partner"}>
+      <Chips value={f.kind ?? "lab"} onChange={(v) => set("kind", v)} options={PARTNER_KINDS.map((k) => ({ value: k, label: k }))} />
+      <Field label="Name" value={f.name ?? ""} onChangeText={(v) => set("name", v)} />
+      <Field label="Referral link" value={f.url ?? ""} onChangeText={(v) => set("url", v)} autoCapitalize="none" keyboardType="url" placeholder="https://…" hint="Your affiliate / referral link from the partner." />
+      <Field label="Short line shown to people (optional)" value={f.blurb ?? ""} onChangeText={(v) => set("blurb", v)} maxLength={200} />
+      <Field label="Countries (optional)" value={f.countries ?? ""} onChangeText={(v) => set("countries", v)} autoCapitalize="characters"
+        hint="Money transfer: countries people send FROM (US, GB, AE…). Labs and pharmacies: the circle's country (IN, NP…). Empty = everywhere." />
+      <Field label="Circle kinds (optional)" value={f.purposes ?? ""} onChangeText={(v) => set("purposes", v)} autoCapitalize="none" hint="e.g. medical, elder_care. Empty = all." />
+      <Field label="Order" value={f.sort ?? "0"} onChangeText={(v) => set("sort", v)} keyboardType="number-pad" />
+      <Toggle label="Show in the app" value={!!f.active} onChange={(v) => set("active", v)} />
+      <Text style={[T.tiny, { color: C.ink3 }]}>People see "Bengu may earn a referral fee" under partner buttons.</Text>
+      <Button label="Save partner" icon="checkmark" loading={busy} onPress={save} />
     </Sheet>
   );
 }
@@ -421,6 +487,8 @@ const META: Record<string, Meta> = {
   bill_check_ai_enabled: { group: "features", kind: "bool", label: "AI in Bill Check", hint: "Off: only the free rule checks run" },
   price_web_enabled:     { group: "features", kind: "bool", label: "Web price search", hint: "Compares top items with online prices (costs more)" },
   ai_paid_enabled:       { group: "features", kind: "bool", label: "Charge for AI (Bengu Plus)", hint: "Off: AI is free for every circle. On: circles without Plus get the free trial, then manual entry" },
+  care_paid_enabled:     { group: "features", kind: "bool", label: "Charge for Bengu Care", hint: "Off: medicines, visits and hospital stays are free for every circle. On: only Plus circles can add to them (everyone can still read)" },
+  report_paid_enabled:   { group: "features", kind: "bool", label: "Charge for year-end report", hint: "Off: the year-end report and claim pack are free. On: Plus only" },
   free_ai_trial_scans:   { group: "limits", kind: "number", label: "Free AI reads per circle (trial)", hint: "Used only when charging for AI is on" },
   daily_cap_usd:         { group: "limits", kind: "number", label: "Daily AI cap, whole app (USD)" },
   scan_per_user_day:     { group: "limits", kind: "number", label: "Scans per person per day" },

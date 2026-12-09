@@ -9,7 +9,7 @@ export type AiAccess = {
   paid_mode: boolean; plus: boolean; plus_until: string | null; trial_total: number; trial_left: number;
   override: "auto" | "on" | "off"; country: string | null;
 };
-export type Price = { country: string; tier: "A" | "B" | "C" | "D"; currency: string; monthly: number; yearly: number; pass90: number; ai_allowance_usd: number };
+export type Price = { country: string; tier: "A" | "B" | "C" | "D"; currency: string; monthly: number; yearly: number; pass90: number; ai_allowance_usd: number; org_per_member?: number };
 export type UpgradeRequest = { id: string; circle_id: string; period: "month" | "year" | "pass90"; price_text: string | null; status: "open" | "granted" | "declined"; created_at: string };
 
 async function rpc<T>(fn: string, args?: Record<string, unknown>): Promise<T> {

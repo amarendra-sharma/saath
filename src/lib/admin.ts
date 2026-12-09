@@ -16,7 +16,7 @@ export type AdminCircle = {
   plus_active: boolean; wants_plus: boolean;
 };
 export type AdminRequest = { id: string; circle_id: string; circle: string; country: string | null; period: "month" | "year" | "pass90"; price_text: string | null; created_at: string; by: string | null; email: string | null };
-export type PriceRow = { country: string; tier: string; currency: string; monthly: number; yearly: number; pass90: number; ai_allowance_usd: number; updated_at?: string };
+export type PriceRow = { country: string; tier: string; currency: string; monthly: number; yearly: number; pass90: number; ai_allowance_usd: number; org_per_member?: number; updated_at?: string };
 export type AdminUser = {
   id: string; full_name: string; email: string | null; phone: string | null; created_at: string | null; last_sign_in_at: string | null;
   is_admin: boolean; circles: number; ai_30d: number;
@@ -55,6 +55,13 @@ export async function adminPricing(): Promise<PriceRow[]> {
 export const adminSetPrice = (r: PriceRow) => rpc<void>("saath_admin_set_price", {
   p_country: r.country, p_tier: r.tier, p_currency: r.currency, p_monthly: r.monthly, p_yearly: r.yearly, p_pass90: r.pass90, p_allowance: r.ai_allowance_usd,
 });
+export const adminSetOrgPrice = (country: string, value: number) => rpc<void>("saath_admin_set_org_price", { p_country: country, p_value: value });
+export type AdminPartner = {
+  id: string; kind: "transfer" | "lab" | "pharmacy" | "insurance" | "other"; name: string; url: string; blurb: string | null;
+  countries: string[]; purposes: string[]; active: boolean; sort: number; clicks_30d: number; clicks_all: number;
+};
+export const adminPartners = () => rpc<AdminPartner[]>("saath_admin_partners");
+export const adminSavePartner = (p: Partial<AdminPartner>) => rpc<string>("saath_admin_save_partner", { p });
 export type Traffic = {
   by_source: { source: string; visits_30d: number; visitors_30d: number; visits_all: number; signups_30d: number; signups_all: number }[];
   pages_30d: { page: string; visits: number }[];
