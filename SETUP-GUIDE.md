@@ -47,7 +47,7 @@ You need two store accounts:
 
 Both stores ask for:
 
-- **A privacy-policy web page.** It's written: `public/privacy.html`, linked in the app (sign-up screen and Profile). Once step 2 is done it's live at `https://bengu.macronations.com/privacy.html`. Paste that URL into both store listings. Make sure `privacy@macronations.com` receives mail, or change the address in the file.
+- **A privacy-policy web page.** It's written: `public/privacy.html`, linked in the app (sign-up screen and Profile). Once step 2 is done it's live at `https://bengu.macronations.com/privacy.html`. Paste that URL into both store listings. Make sure `support@macronations.com` receives mail, or change the address in the file.
 - **Screenshots.** I made phone screenshots during testing that you can use.
 - **Account deletion.** Already built: Profile → Delete my account.
 - **Short description:** "Share the cost of caring for someone you love — bills, receipts, fair splits and gentle reminders."
@@ -100,7 +100,7 @@ If a language version isn't approved yet, Bengu falls back to the English templa
 Your Resend account currently sends from `onboarding@resend.dev`. Resend only delivers mail from that address to the account owner's own inbox.
 
 1. In **resend.com → Domains**, add `macronations.com` and add the DNS records it shows.
-2. In Supabase Edge Function secrets, add `SAATH_EMAIL_FROM` with the value `Bengu <bengu@macronations.com>`.
+2. In Supabase Edge Function secrets, add `SAATH_EMAIL_FROM` with the value `Bengu <support@macronations.com>`.
 
 ## 7. Turn on bill scanning
 
