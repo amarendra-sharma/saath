@@ -1,6 +1,6 @@
 import Constants from "expo-constants";
 import { router } from "expo-router";
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Image, Pressable, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Button, Field, Icon } from "../components/ui";
@@ -13,7 +13,12 @@ import { C, R, S, T } from "../lib/theme";
 type Mode = "start" | "signin" | "signup" | "reset" | "reset2";
 
 export default function Welcome() {
-  const { t, lang, setLang, refreshProfile } = useApp();
+  const { t, lang, setLang, refreshProfile, session } = useApp();
+  // Already signed in (the saved session loads before any screen shows)? Go straight in.
+  // A home-screen shortcut saved on this page opens here every time; without this the
+  // sign-in form showed on every launch even though the session was still saved.
+  // Checked once on open, so signing out and the password-reset flow are unaffected.
+  useEffect(() => { if (session) router.replace("/home"); }, []);
   const ins = useSafeAreaInsets();
   const [mode, setMode] = useState<Mode>("start");
   const [name, setName] = useState("");
